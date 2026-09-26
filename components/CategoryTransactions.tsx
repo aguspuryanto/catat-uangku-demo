@@ -9,11 +9,11 @@ interface CategoryTransactionsProps {
   showAsModal?: boolean;
 }
 
-const CategoryTransactions: React.FC<CategoryTransactionsProps> = ({ 
-  transactions, 
-  categoryName, 
+const CategoryTransactions: React.FC<CategoryTransactionsProps> = ({
+  transactions,
+  categoryName,
   onClose,
-  showAsModal = false 
+  showAsModal = false
 }) => {
   const categoryTransactions = useMemo(() => {
     return transactions
@@ -53,6 +53,22 @@ const CategoryTransactions: React.FC<CategoryTransactionsProps> = ({
     .filter(t => t.type === 'expense')
     .reduce((sum, t) => sum + t.amount, 0);
 
+  const subCategoryTotals = useMemo(() => {
+    const data: Record<string, { total: number; count: number }> = {};
+    categoryTransactions.forEach(t => {
+      const key = t.subCategory && t.subCategory !== 'None' ? t.subCategory : 'Lainnya';
+      if (!data[key]) data[key] = { total: 0, count: 0 };
+      data[key].total += t.type === 'income' ? t.amount : -t.amount;
+      data[key].count += 1;
+    });
+    return Object.entries(data)
+      .map(([name, { total, count }]) => ({ name, total, count }))
+      .sort((a, b) => Math.abs(b.total) - Math.abs(a.total));
+  }, [categoryTransactions]);
+
+  // Sembunyikan jika semua transaksi tidak punya sub kategori (card akan sama dengan Total Net)
+  const showSubCategoryCards = !(subCategoryTotals.length === 1 && subCategoryTotals[0].name === 'Lainnya');
+
   const content = (
     <div className="space-y-6">
       {/* Header */}
@@ -88,6 +104,18 @@ const CategoryTransactions: React.FC<CategoryTransactionsProps> = ({
           <p className="font-bold text-lg text-slate-800">{formatCurrency(Math.abs(totalAmount))}</p>
         </div>
 
+        {showSubCategoryCards && subCategoryTotals.map(sub => (
+          <div key={sub.name} className="bg-gradient-to-br from-indigo-50 to-indigo-100 p-4 rounded-2xl border border-indigo-200">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-[9px] font-black uppercase tracking-wider text-indigo-600 truncate">{sub.name}</span>
+              <span className="text-[9px] font-bold text-indigo-400 whitespace-nowrap">
+                {sub.count} trx · {Math.round(totalAmount !== 0 ? (Math.abs(sub.total) / Math.abs(totalAmount)) * 100 : 0)}%
+              </span>
+            </div>
+            <p className="font-bold text-lg text-indigo-800">{formatCurrency(Math.abs(sub.total))}</p>
+          </div>
+        ))}
+
         {/* <div className="bg-gradient-to-br from-emerald-50 to-emerald-100 p-4 rounded-2xl border border-emerald-200">
           <div className="flex items-center gap-2 mb-2">
             <div className="p-1 bg-emerald-500 rounded-full text-white">
@@ -120,19 +148,18 @@ const CategoryTransactions: React.FC<CategoryTransactionsProps> = ({
             {categoryTransactions.map((transaction) => (
               <div
                 key={transaction.id}
-                className={`p-4 hover:bg-slate-50/80 transition-colors ${
-                  transaction.type === 'expense' ? 'border-l-4 border-red-200' : 'border-l-4 border-emerald-200'
-                }`}
+                className={`p-4 hover:bg-slate-50/80 transition-colors ${transaction.type === 'expense' ? 'border-l-4 border-red-200' : 'border-l-4 border-emerald-200'
+                  }`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
                       <Calendar size={12} className="text-slate-400" />
                       <span className="text-xs font-black text-slate-400 uppercase tracking-widest">
-                        {new Date(transaction.createdAt).toLocaleDateString('id-ID', { 
-                          day: 'numeric', 
-                          month: 'short', 
-                          year: 'numeric' 
+                        {new Date(transaction.createdAt).toLocaleDateString('id-ID', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric'
                         })}
                       </span>
                       {transaction.subCategory && transaction.subCategory !== 'None' && (
@@ -149,9 +176,8 @@ const CategoryTransactions: React.FC<CategoryTransactionsProps> = ({
                     )}
                   </div>
                   <div className="text-right">
-                    <p className={`font-bold text-lg ${
-                      transaction.type === 'income' ? 'text-emerald-600' : 'text-red-600'
-                    }`}>
+                    <p className={`font-bold text-lg ${transaction.type === 'income' ? 'text-emerald-600' : 'text-red-600'
+                      }`}>
                       {transaction.type === 'income' ? '+' : '-'} {formatCurrency(transaction.amount)}
                     </p>
                     <p className="text-xs font-black text-slate-400 uppercase tracking-widest">

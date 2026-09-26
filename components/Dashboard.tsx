@@ -28,7 +28,7 @@ const Dashboard: React.FC<DashboardProps> = ({ transactions }) => {
     let displayMonth = currentMonth;
 
     // Jika tanggal sudah melewati 28, pindah ke bulan berikutnya
-    if (currentDay > 30) {
+    if (currentDay > 28) {
       if (currentMonth === 11) { // Desember, pindah ke Januari tahun berikutnya
         displayYear = currentYear + 1;
         displayMonth = 0;
@@ -39,19 +39,18 @@ const Dashboard: React.FC<DashboardProps> = ({ transactions }) => {
 
     // Start date: 29 bulan sebelumnya dari display month
     if (displayMonth === 0) { // Januari
-      startDate = new Date(displayYear - 1, 11, 30); // 29 Desember tahun sebelumnya
-    } else if (displayMonth === 1) {
-      startDate = new Date(displayYear, 0, 28); // 27 Februari
+      startDate = new Date(displayYear - 1, 11, 29); // 29 Desember tahun sebelumnya
     } else {
-      startDate = new Date(displayYear, displayMonth - 1, 30); // 29 bulan sebelumnya
+      startDate = new Date(displayYear, displayMonth - 1, 29); // 29 bulan sebelumnya
     }
 
     // End date: 28 bulan display month
-    endDate = new Date(displayYear, displayMonth, 30); // 28 bulan display month
-
+    endDate = new Date(displayYear, displayMonth, 28); // 28 bulan display month
+    // console.log(startDate, endDate, '_startDate', '_endDate');
     return transactions.filter(t => {
       // Handle timezone properly - convert to local date
       const transactionDate = new Date(t.createdAt);
+      // console.log(t.createdAt, '_createdAt');
       // Normalize dates to avoid timezone issues
       const normalizedTransactionDate = new Date(transactionDate.getFullYear(), transactionDate.getMonth(), transactionDate.getDate());
       const normalizedStartDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
@@ -60,6 +59,8 @@ const Dashboard: React.FC<DashboardProps> = ({ transactions }) => {
       return normalizedTransactionDate >= normalizedStartDate && normalizedTransactionDate <= normalizedEndDate;
     });
   }, [transactions]);
+  // console.log(filteredTransactions, '_filteredTransactions');
+
 
   const summary = useMemo(() => {
     return filteredTransactions.reduce((acc, t) => {

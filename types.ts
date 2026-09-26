@@ -12,7 +12,7 @@ export enum MainCategory {
 }
 
 export type SubCategory =
-  | 'Iuran & Air' | 'Internet' | 'Listrik' | 'Bensin' | 'Pulsa' | 'Makan' | 'Belanja Online' | 'Dan lain2'
+  | 'Iuran & Air' | 'Internet' | 'Listrik' | 'Bensin' | 'Pulsa' | 'Makan' | 'Belanja Online' | 'Tarik Tunai' | 'Dan lain2'
   | 'Saham' | 'Reksadana' | 'Kripto' | 'Deposito'
   | 'Pinjaman Online' | 'Pinjaman Pribadi' | 'Pinjaman Bank' | 'Cicilan Kartu Kredit'
   | 'Pembayaran Hutang' | 'Tabungan'

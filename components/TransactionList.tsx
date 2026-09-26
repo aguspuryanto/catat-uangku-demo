@@ -11,18 +11,18 @@ interface TransactionListProps {
 
 const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelete, isConnected, onAddTransaction }) => {
   const [selectedPeriodIndex, setSelectedPeriodIndex] = useState(0); // 0 = periode aktif, 1 = periode sebelumnya, dst
-  
+
   // Helper function untuk mendapatkan periode berdasarkan index
   const getPeriodDates = (periodIndex: number) => {
     const now = new Date();
     const currentYear = now.getFullYear();
     const currentMonth = now.getMonth();
     const currentDay = now.getDate();
-    
+
     let startDate, endDate;
     let displayYear = currentYear;
     let displayMonth = currentMonth;
-    
+
     // Tentukan bulan display berdasarkan periode index
     if (currentDay > 28) {
       if (currentMonth === 11) {
@@ -32,7 +32,7 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
         displayMonth = currentMonth + 1;
       }
     }
-    
+
     // Mundur sebanyak periodIndex bulan
     for (let i = 0; i < periodIndex; i++) {
       if (displayMonth === 0) {
@@ -42,39 +42,39 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
         displayMonth = displayMonth - 1;
       }
     }
-    
+
     // Start date: 29 bulan sebelumnya dari display month
     if (displayMonth === 0) {
       startDate = new Date(displayYear - 1, 11, 29);
     } else {
       startDate = new Date(displayYear, displayMonth - 1, 29);
     }
-    
+
     // End date: 28 bulan display month
     endDate = new Date(displayYear, displayMonth, 28);
-    
+
     return { startDate, endDate, displayYear, displayMonth };
   };
-  
+
   // Generate options untuk dropdown (1 tahun ke belakang = 12 periode)
   const getPeriodOptions = () => {
     const options = [];
     const monthNames = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    
+
     for (let i = 0; i < 12; i++) {
       const { displayYear, displayMonth } = getPeriodDates(i);
       const label = i === 0 ? 'Periode Aktif' : `${monthNames[displayMonth]} ${displayYear}`;
       options.push({ value: i, label });
     }
-    
+
     return options;
   };
-  
+
   // Filter transaksi berdasarkan periode yang dipilih
   const filteredTransactions = useMemo(() => {
     const { startDate, endDate } = getPeriodDates(selectedPeriodIndex);
     // console.log(startDate, endDate);
-    
+
     return transactions.filter(t => {
       // Handle timezone properly - convert to local date
       const transactionDate = new Date(t.createdAt);
@@ -82,11 +82,12 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
       const normalizedTransactionDate = new Date(transactionDate.getFullYear(), transactionDate.getMonth(), transactionDate.getDate());
       const normalizedStartDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate());
       const normalizedEndDate = new Date(endDate.getFullYear(), endDate.getMonth(), endDate.getDate());
-      
+
       return normalizedTransactionDate >= normalizedStartDate && normalizedTransactionDate <= normalizedEndDate;
     });
   }, [transactions, selectedPeriodIndex]);
-  
+  console.log(filteredTransactions, '_filteredTransactions');
+
   // Format periode untuk ditampilkan
   const getPeriodDisplay = (periodIndex: number) => {
     const { startDate, endDate } = getPeriodDates(periodIndex);
@@ -171,7 +172,7 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
           <h3 className="text-xl font-black text-slate-800 tracking-tight">Riwayat</h3>
           <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{filteredTransactions.length} Records</p>
         </div>
-        
+
         {/* Period Selector */}
         <div className="flex items-center gap-3">
           <div className="relative">
@@ -189,7 +190,7 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
             </select>
             <ChevronDown size={16} className="absolute right-3 top-1/2 transform -translate-y-1/2 text-indigo-600 pointer-events-none" />
           </div>
-          
+
           <div className="flex bg-indigo-50 rounded-2xl overflow-hidden">
             <button
               onClick={onAddTransaction}
@@ -210,7 +211,7 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
           </div>
         </div>
       </div>
-      
+
       {/* Period Info */}
       <div className="bg-indigo-50 border border-indigo-200 rounded-2xl p-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
@@ -291,8 +292,8 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
         ) : (
           <div className="divide-y divide-slate-100">
             {sortedTransactions.map((t) => (
-              <div 
-                key={t.id} 
+              <div
+                key={t.id}
                 className={`px-4 py-3 first:rounded-t-2xl last:rounded-b-2xl border-b transition-colors ${t.type === 'expense' ? 'bg-red-50 active:bg-red-100 border-red-100' : 'bg-white active:bg-slate-50 border-slate-100'}`}
                 onClick={() => handleTransactionClick(t)}
               >
@@ -329,24 +330,24 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
 
       {/* Detail Transaction Modal */}
       {selectedTransaction && (
-        <div 
+        <div
           className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
           onClick={() => setSelectedTransaction(null)}
         >
-          <div 
+          <div
             className="bg-white rounded-3xl w-full max-w-md p-6"
             onClick={e => e.stopPropagation()}
           >
             <div className="flex justify-between items-start mb-6">
               <h2 className="text-xl font-black text-slate-800">Detail Transaksi</h2>
-              <button 
+              <button
                 onClick={() => setSelectedTransaction(null)}
                 className="text-slate-400 hover:text-slate-600"
               >
                 ✕
               </button>
             </div>
-            
+
             <div className="space-y-6">
               <div className="flex items-center gap-4">
                 <div className={`p-4 rounded-3xl ${getCategoryColor(selectedTransaction.type)}`}>
@@ -357,11 +358,11 @@ const TransactionList: React.FC<TransactionListProps> = ({ transactions, onDelet
                     {selectedTransaction.description || selectedTransaction.mainCategory}
                   </h3>
                   <p className="text-slate-500 text-sm">
-                    {new Date(selectedTransaction.createdAt).toLocaleDateString('id-ID', { 
-                      weekday: 'long', 
-                      day: 'numeric', 
-                      month: 'long', 
-                      year: 'numeric' 
+                    {new Date(selectedTransaction.createdAt).toLocaleDateString('id-ID', {
+                      weekday: 'long',
+                      day: 'numeric',
+                      month: 'long',
+                      year: 'numeric'
                     })}
                   </p>
                 </div>
