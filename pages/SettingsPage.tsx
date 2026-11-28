@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Bell, Check, CheckCircle2, Copy, Database, Download, LogOut, Monitor, Moon, Palette, RefreshCw, SlidersHorizontal, Sun, User, XCircle } from 'lucide-react';
 import migrationSQL from '../supabase/migrations/001_redesign_modules.sql?raw';
+import migration002SQL from '../supabase/migrations/002_loan_name_and_kpr.sql?raw';
 import { useSettings, type ThemeMode } from '../store/settings';
 import { useData } from '../store/data';
 import { useRouter } from '../store/router';
@@ -213,20 +214,40 @@ const NotificationSection: React.FC = () => {
   );
 };
 
+const MigrationBlock: React.FC<{ title: string; description: string; file: string; sql: string }> = ({ title, description, file, sql }) => {
+  const toast = useToast();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(sql);
+      toast.success('SQL disalin', 'Tempel di Supabase → SQL Editor, lalu klik Run.');
+    } catch {
+      toast.error('Gagal menyalin', `Salin manual dari file supabase/migrations/${file}`);
+    }
+  };
+  return (
+    <Section title={title} description={description}>
+      <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-2">
+        <li>Buka Supabase Dashboard → SQL Editor.</li>
+        <li>
+          Salin SQL di bawah, tempel, lalu klik <strong>Run</strong>. Aman dijalankan ulang.
+        </li>
+        <li>Kembali ke sini dan klik "Muat ulang & cek ulang".</li>
+      </ol>
+      <div className="relative">
+        <pre className="max-h-64 overflow-auto rounded-xl bg-navy p-4 text-xs leading-relaxed text-slate-200">{sql}</pre>
+        <Button size="sm" variant="secondary" className="absolute right-3 top-3" icon={<Copy size={14} />} onClick={copy}>
+          Salin
+        </Button>
+      </div>
+    </Section>
+  );
+};
+
 const DataSection: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
   const data = useData();
   const toast = useToast();
   const confirm = useConfirm();
   const [checking, setChecking] = useState(false);
-
-  const copySQL = async () => {
-    try {
-      await navigator.clipboard.writeText(migrationSQL);
-      toast.success('SQL disalin', 'Tempel di Supabase → SQL Editor, lalu klik Run.');
-    } catch {
-      toast.error('Gagal menyalin', 'Salin manual dari file supabase/migrations/001_redesign_modules.sql');
-    }
-  };
 
   const recheck = async () => {
     setChecking(true);
@@ -275,6 +296,10 @@ const DataSection: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
             {data.schemaReady ? <Badge tone="success" icon={CheckCircle2}>Aktif</Badge> : <Badge tone="warning">Perlu migrasi</Badge>}
           </li>
           <li className="flex items-center justify-between gap-3 p-3.5">
+            <span className="text-ink-2">Nama pinjaman & data KPR</span>
+            {data.loanNameReady ? <Badge tone="success" icon={CheckCircle2}>Aktif</Badge> : <Badge tone="warning">Perlu migrasi</Badge>}
+          </li>
+          <li className="flex items-center justify-between gap-3 p-3.5">
             <span className="text-ink-2">Jumlah transaksi</span>
             <span className="num font-semibold text-ink">{data.transactions.length.toLocaleString('id-ID')}</span>
           </li>
@@ -285,19 +310,20 @@ const DataSection: React.FC<{ onLogout: () => void }> = ({ onLogout }) => {
       </Section>
 
       {!data.schemaReady && (
-        <Section title="Aktifkan modul baru" description="Migrasi hanya MENAMBAH tabel & kolom baru. Data transaksi dan pinjaman yang ada tidak diubah atau dihapus.">
-          <ol className="list-decimal space-y-1.5 pl-5 text-sm text-ink-2">
-            <li>Buka Supabase Dashboard → SQL Editor.</li>
-            <li>Salin SQL di bawah, tempel, lalu klik <strong>Run</strong>.</li>
-            <li>Kembali ke sini dan klik "Muat ulang & cek ulang".</li>
-          </ol>
-          <div className="relative">
-            <pre className="max-h-64 overflow-auto rounded-xl bg-navy p-4 text-xs leading-relaxed text-slate-200">{migrationSQL}</pre>
-            <Button size="sm" variant="secondary" className="absolute right-3 top-3" icon={<Copy size={14} />} onClick={copySQL}>
-              Salin
-            </Button>
-          </div>
-        </Section>
+        <MigrationBlock
+          title="Migrasi 001 · Aktifkan modul baru"
+          description="Menambah tabel akun, transfer, kategori, anggaran & target, serta 2 kolom opsional di transaksi. Data yang ada tidak diubah atau dihapus."
+          file="001_redesign_modules.sql"
+          sql={migrationSQL}
+        />
+      )}
+      {!data.loanNameReady && (
+        <MigrationBlock
+          title="Migrasi 002 · Nama pinjaman & KPR Rumah GBR"
+          description="Menambah kolom nama pinjaman dan membuat pinjaman KPR (72 angsuran, 1–56 lunas, sisa 16 × Rp 3.239.000). Transaksi tidak disentuh."
+          file="002_loan_name_and_kpr.sql"
+          sql={migration002SQL}
+        />
       )}
 
       <Section title="Ekspor data" description="Unduh salinan data Anda kapan saja.">

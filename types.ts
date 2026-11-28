@@ -100,6 +100,8 @@ export interface Angsuran {
 
 export interface Pinjaman {
   id: string;
+  /** Nama pinjaman (kolom dari migrasi 002; null untuk data lama / sebelum migrasi). */
+  nama?: string | null;
   jumlahPinjaman: number;
   bungaTahunan: number;
   tenorBulan: number;

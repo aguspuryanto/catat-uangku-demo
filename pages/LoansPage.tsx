@@ -2,11 +2,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Calculator, Calendar, CheckCircle2, Clock, Paperclip, Plus, RotateCcw, Trash2 } from 'lucide-react';
 import { useData } from '../store/data';
 import { useConfirm } from '../store/feedback';
+import { useRouter } from '../store/router';
 import { Badge, Card, CardHeader, EmptyState, Money, PageHeader, PageSkeleton, ProgressBar } from '../components/ui/Display';
 import { AmountInput, Field, Input, Select } from '../components/ui/Field';
 import Button from '../components/ui/Button';
 import Modal from '../components/ui/Modal';
 import { formatDate, formatRupiah, toISODate, toLocalDate, todayISO } from '../lib/format';
+import { NO_SUB } from '../lib/catalog';
 import { daysBetween } from '../lib/period';
 import type { Angsuran, Pinjaman } from '../types';
 
@@ -36,12 +38,16 @@ export const generateSchedule = (jumlah: number, bungaTahunan: number, tenor: nu
   return { jumlahPinjaman: jumlah, bungaTahunan, tenorBulan: tenor, tanggalPinjaman: tanggal, angsuran };
 };
 
+export const loanLabel = (l: Pick<Pinjaman, 'nama' | 'jumlahPinjaman'>) => l.nama?.trim() || `Pinjaman ${formatRupiah(l.jumlahPinjaman)}`;
+
 const LoansPage: React.FC = () => {
-  const { loading, loans, loansError, reloadLoans, createLoan, setAngsuranStatus, deleteLoan } = useData();
+  const { loading, loans, loansError, reloadLoans, createLoan, setAngsuranStatus, deleteLoan, loanNameReady } = useData();
   const confirm = useConfirm();
+  const { navigate } = useRouter();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [paying, setPaying] = useState<Angsuran | null>(null);
+  const [showPaid, setShowPaid] = useState<boolean | null>(null);
 
   useEffect(() => {
     if (!selectedId && loans.length) setSelectedId(loans[0].id);
@@ -59,13 +65,21 @@ const LoansPage: React.FC = () => {
     return { total, paid, unpaid: total - paid, ratio: total ? paid / total : 0, paidCount, next };
   }, [loan]);
 
-  // Aturan existing: pinjaman baru hanya bisa dibuat bila tidak ada pinjaman yang belum lunas.
-  const hasActiveLoan = loans.some((l) => l.angsuran.some((a) => a.status === 'belum_terbayar'));
-
   if (loading) return <PageSkeleton />;
 
+  // Banyak angsuran lunas → sembunyikan secara default agar angsuran berikutnya langsung terlihat.
+  const hasUnpaid = !!stats?.next;
+  const paidShown = !hasUnpaid || (showPaid ?? (stats?.paidCount ?? 0) <= 6);
+  const visibleAngsuran = loan ? (paidShown ? loan.angsuran : loan.angsuran.filter((a) => a.status === 'belum_terbayar')) : [];
+
   const cancelPayment = async (a: Angsuran) => {
-    if (await confirm({ title: `Batalkan pembayaran angsuran ke-${a.bulan}?`, description: 'Status akan kembali menjadi belum terbayar.', confirmLabel: 'Batalkan pembayaran' }))
+    if (
+      await confirm({
+        title: `Batalkan pembayaran angsuran ke-${a.bulan}?`,
+        description: 'Status akan kembali menjadi belum terbayar. Transaksi pengeluaran yang sudah tercatat tidak ikut dihapus — hapus manual di halaman Transaksi bila perlu.',
+        confirmLabel: 'Batalkan pembayaran',
+      })
+    )
       await setAngsuranStatus(a.id, 'belum_terbayar');
   };
 
@@ -96,14 +110,24 @@ const LoansPage: React.FC = () => {
                 Hapus
               </Button>
             )}
-            {!hasActiveLoan && (
-              <Button icon={<Plus size={18} />} onClick={() => setFormOpen(true)}>
-                Pinjaman baru
-              </Button>
-            )}
+            <Button icon={<Plus size={18} />} onClick={() => setFormOpen(true)}>
+              Pinjaman baru
+            </Button>
           </>
         }
       />
+
+      {!loanNameReady && (
+        <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-amber-300/60 bg-warning-soft p-4 text-sm sm:flex-row sm:items-center">
+          <p className="flex-1 text-ink">
+            <span className="font-semibold">KPR Rumah GBR belum ada di daftar pinjaman.</span>{' '}
+            <span className="text-muted">Jalankan migrasi 002 sekali di Supabase untuk menambahkan nama pinjaman dan jadwal KPR (sisa 16 angsuran).</span>
+          </p>
+          <Button size="sm" variant="outline" onClick={() => navigate('pengaturan', { tab: 'data' })}>
+            Lihat caranya
+          </Button>
+        </div>
+      )}
 
       {loansError && (
         <div role="alert" className="mb-4 flex items-center justify-between gap-3 rounded-xl bg-expense-soft p-3.5 text-sm text-expense">
@@ -130,13 +154,16 @@ const LoansPage: React.FC = () => {
       ) : (
         <div className="space-y-5">
           {loans.length > 1 && (
-            <div className="max-w-xs">
+            <div className="max-w-sm">
               <Select aria-label="Pilih pinjaman" value={selectedId ?? ''} onChange={(e) => setSelectedId(e.target.value)}>
-                {loans.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {formatRupiah(l.jumlahPinjaman)} · {formatDate(l.tanggalPinjaman, 'medium')}
-                  </option>
-                ))}
+                {loans.map((l) => {
+                  const done = !l.angsuran.some((a) => a.status === 'belum_terbayar');
+                  return (
+                    <option key={l.id} value={l.id}>
+                      {loanLabel(l)} · {done ? 'Lunas' : `sisa ${formatRupiah(l.angsuran.filter((a) => a.status === 'belum_terbayar').reduce((s, a) => s + a.jumlah, 0))}`}
+                    </option>
+                  );
+                })}
               </Select>
             </div>
           )}
@@ -145,7 +172,8 @@ const LoansPage: React.FC = () => {
             <div className="relative overflow-hidden rounded-2xl bg-navy p-5 text-white dark:bg-[#0f1a2e] dark:ring-1 dark:ring-white/5 lg:col-span-2">
               <div className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-brand-500/20 blur-3xl" aria-hidden />
               <div className="relative">
-                <p className="text-sm text-slate-300">Total pinjaman</p>
+                <p className="text-[15px] font-semibold text-white">{loanLabel(loan)}</p>
+                <p className="mt-2 text-sm text-slate-300">Total pinjaman (pokok)</p>
                 <Money value={loan.jumlahPinjaman} className="mt-1 block text-[30px] font-bold tracking-tight" />
                 <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm text-slate-300">
                   <span>Bunga {loan.bungaTahunan}%/tahun (flat)</span>
@@ -198,7 +226,19 @@ const LoansPage: React.FC = () => {
 
           <Card padded={false}>
             <div className="p-4 sm:p-5">
-              <CardHeader className="mb-0" title="Jadwal angsuran" subtitle="Status pembayaran per bulan" />
+              <CardHeader
+                className="mb-0"
+                title="Jadwal angsuran"
+                subtitle={paidShown ? 'Status pembayaran per bulan' : `${loan.angsuran.length - stats.paidCount} angsuran belum dibayar`}
+                action={
+                  hasUnpaid &&
+                  stats.paidCount > 0 && (
+                    <Button size="sm" variant="ghost" onClick={() => setShowPaid(!paidShown)} aria-expanded={paidShown}>
+                      {paidShown ? 'Sembunyikan yang lunas' : `Tampilkan yang lunas (${stats.paidCount})`}
+                    </Button>
+                  )
+                }
+              />
             </div>
             {/* Desktop */}
             <div className="hidden overflow-x-auto md:block">
@@ -218,7 +258,7 @@ const LoansPage: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line">
-                  {loan.angsuran.map((a) => (
+                  {visibleAngsuran.map((a) => (
                     <tr key={a.id} className={a.status === 'terbayar' ? 'bg-income-soft/40' : ''}>
                       <td className="num px-5 py-3 text-muted">{a.bulan}</td>
                       <td className="px-5 py-3">
@@ -262,7 +302,7 @@ const LoansPage: React.FC = () => {
             </div>
             {/* Mobile */}
             <ul className="divide-y divide-line border-t border-line md:hidden">
-              {loan.angsuran.map((a) => (
+              {visibleAngsuran.map((a) => (
                 <li key={a.id} className="flex items-center gap-3 px-4 py-3">
                   <span className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${a.status === 'terbayar' ? 'bg-income-soft text-income' : 'bg-subtle text-ink-2'}`}>
                     {a.status === 'terbayar' ? <CheckCircle2 size={16} /> : a.bulan}
@@ -297,35 +337,88 @@ const LoansPage: React.FC = () => {
         </div>
       )}
 
-      <PaymentModal angsuran={paying} onClose={() => setPaying(null)} onConfirm={(data) => setAngsuranStatus(paying!.id, 'terbayar', data)} />
-      <LoanFormModal open={formOpen} onClose={() => setFormOpen(false)} onCreate={createLoan} />
+      <PaymentModal loan={loan} angsuran={paying} onClose={() => setPaying(null)} onConfirm={(data) => setAngsuranStatus(paying!.id, 'terbayar', data)} />
+      <LoanFormModal open={formOpen} onClose={() => setFormOpen(false)} onCreate={createLoan} nameReady={loanNameReady} />
     </div>
   );
 };
 
+// Preferensi pencatatan pengeluaran saat bayar angsuran (per pinjaman).
+const PAY_PREF_KEY = 'catat_uangku_loan_payment_pref';
+type PayPref = { record: boolean; byLoan: Record<string, { category: string; sub: string; accountId: string }> };
+const readPayPref = (): PayPref => {
+  try {
+    return { record: true, byLoan: {}, ...JSON.parse(localStorage.getItem(PAY_PREF_KEY) || '{}') };
+  } catch {
+    return { record: true, byLoan: {} };
+  }
+};
+const writePayPref = (p: PayPref) => {
+  try {
+    localStorage.setItem(PAY_PREF_KEY, JSON.stringify(p));
+  } catch {
+    /* abaikan */
+  }
+};
+
 const PaymentModal: React.FC<{
+  loan: Pinjaman | null;
   angsuran: Angsuran | null;
   onClose: () => void;
   onConfirm: (data: { tanggalBayar: string; buktiBayar: string | null }) => Promise<boolean>;
-}> = ({ angsuran, onClose, onConfirm }) => {
+}> = ({ loan, angsuran, onClose, onConfirm }) => {
+  const { categories, accounts, schemaReady, addTransaction } = useData();
+  const expenseCats = categories.filter((c) => c.type !== 'income');
   const [date, setDate] = useState(todayISO());
   const [file, setFile] = useState<File | null>(null);
+  const [record, setRecord] = useState(true);
+  const [category, setCategory] = useState('');
+  const [sub, setSub] = useState(NO_SUB);
+  const [accountId, setAccountId] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!angsuran) return;
+    if (!angsuran || !loan) return;
     setDate(todayISO());
     setFile(null);
     setError('');
-  }, [angsuran]);
+    const pref = readPayPref();
+    setRecord(pref.record);
+    const saved = pref.byLoan[loan.id];
+    const has = (name: string) => expenseCats.some((c) => c.name === name);
+    // Default: KPR → "Angsuran KPR", lainnya → "Pinjaman".
+    const guess = /kpr|rumah/i.test(loan.nama ?? '') && has('Angsuran KPR') ? 'Angsuran KPR' : has('Pinjaman') ? 'Pinjaman' : expenseCats[0]?.name ?? '';
+    setCategory(saved && has(saved.category) ? saved.category : guess);
+    setSub(saved?.sub ?? NO_SUB);
+    setAccountId(saved && accounts.some((a) => a.id === saved.accountId) ? saved.accountId : '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [angsuran, loan]);
+
+  const subs = categories.find((c) => c.name === category)?.subcategories ?? [];
 
   const submit = async () => {
     if (!date) return setError('Pilih tanggal pembayaran.');
     if (file && file.size > 5 * 1024 * 1024) return setError('Ukuran file maksimal 5MB.');
+    if (record && !category) return setError('Pilih kategori pengeluaran.');
+    if (!angsuran || !loan) return;
     setSaving(true);
     // Perilaku existing: yang disimpan adalah nama file bukti bayar.
     const ok = await onConfirm({ tanggalBayar: date, buktiBayar: file?.name ?? null });
+    if (ok && record) {
+      await addTransaction({
+        type: 'expense',
+        mainCategory: category,
+        subCategory: subs.includes(sub) ? sub : NO_SUB,
+        amount: angsuran.jumlah,
+        createdAt: date,
+        description: `Angsuran ${angsuran.bulan} ${loanLabel(loan)}`,
+        accountId: accountId || null,
+        paymentMethod: null,
+      });
+    }
+    const pref = readPayPref();
+    writePayPref({ record, byLoan: { ...pref.byLoan, [loan.id]: { category, sub, accountId } } });
     setSaving(false);
     if (ok) onClose();
   };
@@ -373,13 +466,74 @@ const PaymentModal: React.FC<{
               <input type="file" accept="image/*,.pdf" className="sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
             </label>
           </div>
+
+          <div className="rounded-xl border border-line">
+            <label className="flex cursor-pointer items-start gap-3 p-3.5">
+              <input type="checkbox" checked={record} onChange={(e) => setRecord(e.target.checked)} className="mt-0.5 h-4 w-4 accent-brand-600" />
+              <span>
+                <span className="block text-sm font-medium text-ink">Catat juga sebagai pengeluaran</span>
+                <span className="text-xs text-muted">
+                  Membuat transaksi "Angsuran {angsuran.bulan} {loan ? loanLabel(loan) : ''}" sebesar {formatRupiah(angsuran.jumlah)} agar saldo & laporan ikut terhitung.
+                </span>
+              </span>
+            </label>
+            {record && (
+              <div className="grid gap-3 border-t border-line p-3.5 sm:grid-cols-2">
+                <Field label="Kategori">
+                  {(id) => (
+                    <Select id={id} value={category} onChange={(e) => (setCategory(e.target.value), setSub(NO_SUB))}>
+                      {expenseCats.map((c) => (
+                        <option key={c.id} value={c.name}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+                {subs.length > 0 && (
+                  <Field label="Sub kategori" optional>
+                    {(id) => (
+                      <Select id={id} value={sub} onChange={(e) => setSub(e.target.value)}>
+                        <option value={NO_SUB}>Tanpa sub kategori</option>
+                        {subs.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                )}
+                {schemaReady && accounts.length > 0 && (
+                  <Field label="Akun" optional>
+                    {(id) => (
+                      <Select id={id} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+                        <option value="">Tanpa akun</option>
+                        {accounts.filter((a) => !a.archived).map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.name}
+                          </option>
+                        ))}
+                      </Select>
+                    )}
+                  </Field>
+                )}
+              </div>
+            )}
+          </div>
         </div>
       )}
     </Modal>
   );
 };
 
-const LoanFormModal: React.FC<{ open: boolean; onClose: () => void; onCreate: (p: Omit<Pinjaman, 'id'>) => Promise<boolean> }> = ({ open, onClose, onCreate }) => {
+const LoanFormModal: React.FC<{ open: boolean; onClose: () => void; onCreate: (p: Omit<Pinjaman, 'id'>) => Promise<boolean>; nameReady: boolean }> = ({
+  open,
+  onClose,
+  onCreate,
+  nameReady,
+}) => {
+  const [name, setName] = useState('');
   const [amount, setAmount] = useState(10000000);
   const [rate, setRate] = useState('3');
   const [tenor, setTenor] = useState('10');
@@ -390,6 +544,7 @@ const LoanFormModal: React.FC<{ open: boolean; onClose: () => void; onCreate: (p
   useEffect(() => {
     if (open) {
       setErrors({});
+      setName('');
       setDate(todayISO());
     }
   }, [open]);
@@ -408,7 +563,7 @@ const LoanFormModal: React.FC<{ open: boolean; onClose: () => void; onCreate: (p
     setErrors(e);
     if (Object.keys(e).length || !preview) return;
     setSaving(true);
-    const ok = await onCreate(preview);
+    const ok = await onCreate({ ...preview, nama: name.trim() || null });
     setSaving(false);
     if (ok) onClose();
   };
@@ -433,8 +588,11 @@ const LoanFormModal: React.FC<{ open: boolean; onClose: () => void; onCreate: (p
       }
     >
       <div className="space-y-4">
+        <Field label="Nama pinjaman" optional hint={nameReady ? undefined : 'Nama akan tersimpan setelah migrasi 002 dijalankan (Pengaturan → Data & akun).'}>
+          {(id, d) => <Input id={id} aria-describedby={d} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} placeholder="Contoh: Pinjaman teman, Cicilan motor" data-autofocus />}
+        </Field>
         <Field label="Jumlah pinjaman" error={errors.amount}>
-          {(id, d) => <AmountInput id={id} aria-describedby={d} value={amount} onValueChange={setAmount} data-autofocus />}
+          {(id, d) => <AmountInput id={id} aria-describedby={d} value={amount} onValueChange={setAmount} />}
         </Field>
         <div className="grid grid-cols-3 gap-3">
           <Field label="Bunga / tahun" error={errors.rate}>

@@ -360,6 +360,7 @@ export const getPinjaman = async (): Promise<{ data: Pinjaman[]; error: any }> =
   return {
     data: pinjamanData.map((p: any) => ({
       id: String(p.id),
+      nama: p.nama ?? null,
       jumlahPinjaman: num(p.jumlah_pinjaman),
       bungaTahunan: num(p.bunga_tahunan),
       tenorBulan: p.tenor_bulan,
@@ -370,17 +371,28 @@ export const getPinjaman = async (): Promise<{ data: Pinjaman[]; error: any }> =
   };
 };
 
+/** Cek apakah kolom pinjaman.nama sudah ada (migrasi 002). */
+export const checkLoanName = async (): Promise<boolean> => {
+  const { error } = await supabase.from('pinjaman').select('nama').limit(1);
+  return !error;
+};
+
 export const createPinjaman = async (pinjaman: Omit<Pinjaman, 'id'>): Promise<{ data: any; error: any }> => {
-  const { data: pinjamanData, error: pinjamanError } = await supabase
+  const base = {
+    jumlah_pinjaman: pinjaman.jumlahPinjaman,
+    bunga_tahunan: pinjaman.bungaTahunan,
+    tenor_bulan: pinjaman.tenorBulan,
+    tanggal_pinjaman: pinjaman.tanggalPinjaman,
+  };
+  let { data: pinjamanData, error: pinjamanError } = await supabase
     .from('pinjaman')
-    .insert({
-      jumlah_pinjaman: pinjaman.jumlahPinjaman,
-      bunga_tahunan: pinjaman.bungaTahunan,
-      tenor_bulan: pinjaman.tenorBulan,
-      tanggal_pinjaman: pinjaman.tanggalPinjaman,
-    })
+    .insert(pinjaman.nama ? { ...base, nama: pinjaman.nama } : base)
     .select()
     .single();
+  // Kolom `nama` belum ada (migrasi 002 belum dijalankan) → simpan tanpa nama.
+  if (pinjamanError && pinjaman.nama && isMissingSchemaError(pinjamanError)) {
+    ({ data: pinjamanData, error: pinjamanError } = await supabase.from('pinjaman').insert(base).select().single());
+  }
 
   if (pinjamanError) return { data: null, error: pinjamanError };
 

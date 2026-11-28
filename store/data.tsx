@@ -18,6 +18,8 @@ interface DataValue {
   goals: Goal[];
   loans: Pinjaman[];
   loansError: boolean;
+  /** Kolom pinjaman.nama tersedia (migrasi 002). */
+  loanNameReady: boolean;
 
   reload: () => Promise<void>;
   categoryByName: (name: string) => Category;
@@ -66,6 +68,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [goals, setGoals] = useState<Goal[]>([]);
   const [loans, setLoans] = useState<Pinjaman[]>([]);
   const [loansError, setLoansError] = useState(false);
+  const [loanNameReady, setLoanNameReady] = useState(false);
 
   const fail = useCallback(
     (title: string, error: unknown) => {
@@ -84,7 +87,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const reload = useCallback(async () => {
     setLoading(true);
-    const [txRes, ready] = await Promise.all([api.getTransactions(), api.checkSchema().catch(() => false), reloadLoans()]);
+    const [txRes, ready, nameReady] = await Promise.all([
+      api.getTransactions(),
+      api.checkSchema().catch(() => false),
+      api.checkLoanName().catch(() => false),
+      reloadLoans(),
+    ]);
+    setLoanNameReady(nameReady);
     setTransactions(txRes.data);
     setConnected(!txRes.error);
     setSchemaReady(ready);
@@ -373,7 +382,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const value = useMemo<DataValue>(
     () => ({
-      loading, connected, schemaReady, transactions, accounts, transfers, categories, budgets, goals, loans, loansError,
+      loading, connected, schemaReady, transactions, accounts, transfers, categories, budgets, goals, loans, loansError, loanNameReady,
       reload, categoryByName, accountName,
       addTransaction, updateTransaction, deleteTransaction,
       saveTransfer, deleteTransfer, saveAccount, deleteAccount,
@@ -381,7 +390,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       reloadLoans, createLoan, setAngsuranStatus, deleteLoan,
     }),
     [
-      loading, connected, schemaReady, transactions, accounts, transfers, categories, budgets, goals, loans, loansError,
+      loading, connected, schemaReady, transactions, accounts, transfers, categories, budgets, goals, loans, loansError, loanNameReady,
       reload, categoryByName, accountName,
       addTransaction, updateTransaction, deleteTransaction,
       saveTransfer, deleteTransfer, saveAccount, deleteAccount,
